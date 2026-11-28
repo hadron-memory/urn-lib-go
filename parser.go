@@ -323,12 +323,21 @@ func tryParseFlatV2(input string) (ParsedURN, bool) {
 // is tried first; a v1-rejected input that is a valid flat grammar-v2 URN
 // (single-colon, pool-rooted, `mem` type word — #697) is delegated to
 // ParseUrnV2 and mapped into the ParsedURN shape. v1-accepted inputs keep their
-// exact v1 result, so no existing behavior changes.
+// exact v1 result, so no existing behavior changes. A complete URN followed by
+// `@<instance>` is refused as ReasonFederationNotSupported (#16), never parsed.
 func ParseUrn(input string) (ParsedURN, error) {
 	parsed, err := parseUrnV1(input)
 	if err != nil {
 		if v2, ok := tryParseFlatV2(input); ok {
 			return v2, nil
+		}
+		// Before the fragment check: in `<urn>#data@<instance>` the fragment is
+		// part of the URN, and the suffix is what is wrong with it (#16).
+		if fedErr := federationSuffixFailure(input, func(core string) error {
+			_, err := ParseUrn(core)
+			return err
+		}); fedErr != nil {
+			return ParsedURN{}, fedErr
 		}
 		if fragErr := fragmentOnlyFailure(input); fragErr != nil {
 			return ParsedURN{}, fragErr

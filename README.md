@@ -156,6 +156,46 @@ in urn-lib-js; the shared corpus (v25) pins both inputs as `invalid-charset`.
 A Unicode-aware lower-case would fold both to plain ASCII here while urn-lib-js
 answers differently for U+0130, so the two libraries would disagree.
 
+## Federation: `<urn>@<instance>` is refused (reserved, not built)
+
+`@` is reserved as the cross-server delimiter (`cor:urn:010:02`): `<urn>@<instance>`
+names an entity on an off-federation server. Resolving it is later work, so a
+complete URN followed by `@<instance>` is refused with the typed reason
+`federation-not-supported` (`ReasonFederationNotSupported`, offending segment
+`@<instance>`). It is never parsed, and the suffix is never stripped back to a
+local URN:
+
+```go
+urn.ParseUrn("hrn:node:acme.com:mem:loc@other.example")   // ReasonFederationNotSupported
+urn.ParseUrnV2("hrn:user:holger@other.example")           // ReasonFederationNotSupported
+urn.ParseUrn("hrn:mem:a@b:slug")                          // "unknown-type", as before
+urn.ParseUrnV2("hrn:secret:acme.com:app:ops:ke@y")        // "invalid-charset", as before
+```
+
+The URN is the text before the **last** `@` (a v1 URN may carry an `@<handle>`
+owner), judged by the same function: `ParseUrn` takes either grammar,
+`ParseUrnV2` and its typed parsers take flat v2 only. The instance must be a
+dotted hostname (two or more labels of letters, digits and inner hyphens, 1-63
+characters each). Anything else keeps the reason it had before, and no accepted
+input changes.
+
+The boundary gate refuses the same inputs. `AssertFullyQualifiedUrn`, and
+`SplitNodeUrn` / `SplitEdgeUrn` (which call it), return a `*NotQualifiedError`
+whose `ParseCause` is the federation refusal; `Unwrap` exposes it, so
+`errors.As` reaches the `*ParseError` through the qualification error. A bare
+input (no `hrn:` prefix) is judged as the expected type. Only `ParseUrn`'s own
+federation verdict counts there, so every other input keeps the qualification
+answer it had before:
+
+```go
+err := urn.AssertFullyQualifiedUrn("hrn:node:acme.com:mem:loc@other.example", "node")
+var qe *urn.NotQualifiedError // errors.As(err, &qe) is true
+var pe *urn.ParseError        // errors.As(err, &pe) is true; pe.Reason == ReasonFederationNotSupported
+```
+
+`ParseDisplayUrn` renders a chip and validates nothing: it shows a federated
+input as given, suffix intact (never stripped).
+
 ## Root registration policy
 
 `ValidateOrgSlug` admits dotted and undotted organization names. Both it and

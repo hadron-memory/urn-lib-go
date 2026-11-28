@@ -27,6 +27,10 @@ const (
 	ReasonRootIDShaped         Reason = "root-id-shaped"
 	ReasonHandleHasDot         Reason = "handle-has-dot"
 	ReasonEmptyDerivedSlug     Reason = "empty-derived-slug"
+	// ReasonFederationNotSupported — a complete URN followed by `@<instance>`:
+	// federation is reserved, not built (urn-lib-go#16, urn-lib-js#27). The
+	// OffendingSegment is the `@<instance>` suffix.
+	ReasonFederationNotSupported Reason = "federation-not-supported"
 )
 
 // ParseError is returned by every validation/parse entry point on any
