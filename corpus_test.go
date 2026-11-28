@@ -21,6 +21,7 @@ type corpusCase struct {
 	Throws           string          `json:"throws"`
 	OffendingSegment string          `json:"offendingSegment"`
 	ThrowsQualified  bool            `json:"throwsQualified"`
+	ParseCause       string          `json:"parseCause"`
 	ThrowsAny        bool            `json:"throwsAny"`
 }
 
@@ -149,6 +150,17 @@ func TestCorpus(t *testing.T) {
 				var qe *NotQualifiedError
 				if !errors.As(err, &qe) {
 					t.Fatalf("expected NotQualifiedError, got err=%v", err)
+				}
+				// parseCause: the parse error the qualification error carries,
+				// reached through it with errors.As (corpus v28, #16).
+				if c.ParseCause != "" {
+					var cause *ParseError
+					if !errors.As(error(qe), &cause) {
+						t.Fatalf("expected a ParseError cause (%s) on the NotQualifiedError, got none: %v", c.ParseCause, qe)
+					}
+					if string(cause.Reason) != c.ParseCause {
+						t.Fatalf("expected parseCause reason %q, got %q", c.ParseCause, cause.Reason)
+					}
 				}
 				return
 			}

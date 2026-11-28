@@ -151,8 +151,27 @@ func validSecretShape(root string, segments []string) bool {
 
 // ParseUrnV2 parses a STRICT grammar-v2 flat URN. Rejects v1 constructs (the ::
 // hierarchy separator and the @/user: root sigil). Enforces the #696 per-entity
-// arity and the #data fragment rules.
+// arity and the #data fragment rules. A complete v2 URN followed by
+// `@<instance>` is refused as ReasonFederationNotSupported (#16).
 func ParseUrnV2(input string) (ParsedURNV2, error) {
+	p, err := parseUrnV2Strict(input)
+	if err != nil {
+		// A complete flat-v2 URN followed by `@<instance>` gets the typed
+		// federation refusal instead of the charset error its `@` would raise.
+		if fedErr := federationSuffixFailure(input, func(core string) error {
+			_, err := parseUrnV2Strict(core)
+			return err
+		}); fedErr != nil {
+			return ParsedURNV2{}, fedErr
+		}
+		return ParsedURNV2{}, err
+	}
+	return p, nil
+}
+
+// parseUrnV2Strict is the strict v2 grammar itself; ParseUrnV2 adds the
+// federation refusal around it.
+func parseUrnV2Strict(input string) (ParsedURNV2, error) {
 	// Split off an optional trailing #<fragment> first (v2 node-data, #696).
 	fragment := ""
 	core := input
