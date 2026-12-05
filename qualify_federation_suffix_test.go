@@ -23,22 +23,42 @@ func gateCause(t *testing.T, input, expectedType string) *ParseError {
 	return nq.ParseCause
 }
 
-// The rule applied to the text before the LAST `@`: the answer alternates.
-func TestStackedSuffixesAnswerByLastSplit(t *testing.T) {
+// The grammar allows one suffix: every count above one is refused with no
+// federation cause.
+func TestStackedSuffixesAreRefusedWithoutCause(t *testing.T) {
 	for n := 1; n <= 5; n++ {
-		got := gateCause(t, "hrn:memory:acme.com:slug"+strings.Repeat("@a.example", n), "memory") != nil
-		if got != (n%2 == 1) {
-			t.Errorf("%d suffixes: refused = %v", n, got)
+		input := "hrn:memory:acme.com:slug" + strings.Repeat("@a.example", n)
+		var nq *NotQualifiedError
+		if err := AssertFullyQualifiedUrn(input, "memory"); !errors.As(err, &nq) {
+			t.Errorf("%d suffixes: err = %v", n, err)
+		} else if (nq.ParseCause != nil) != (n == 1) {
+			t.Errorf("%d suffixes: cause = %v", n, nq.ParseCause)
 		}
 	}
 }
 
+// The bound is loose; the point is a typed refusal in one pass, at the gate and
+// in both parsers.
 func TestLongSuffixChainIsBounded(t *testing.T) {
+	suffixes := strings.Repeat("@a.example", 100_000)
+	core := "hrn:memory:acme.com:slug"
 	start := time.Now()
-	for _, n := range []int{400, 401} {
-		gateCause(t, "hrn:memory:acme.com:slug"+strings.Repeat("@a.example", n), "memory")
+	for input, typ := range map[string]string{core + suffixes: "memory", "hrn:node:acme.com:mem:loc" + suffixes: "node"} {
+		var nq *NotQualifiedError
+		if err := AssertFullyQualifiedUrn(input, typ); !errors.As(err, &nq) {
+			t.Errorf("gate: err type %T", err)
+		}
 	}
-	if d := time.Since(start); d > time.Second {
+	for _, input := range []string{core + suffixes, "hrn:mem:acme.com:slug" + suffixes, "hrn:org:acme.com" + suffixes, core + "#data" + suffixes} {
+		var pe *ParseError
+		if _, err := ParseUrn(input); !errors.As(err, &pe) {
+			t.Errorf("ParseUrn: err type %T", err)
+		}
+		if _, err := ParseUrnV2(input); !errors.As(err, &pe) {
+			t.Errorf("ParseUrnV2: err type %T", err)
+		}
+	}
+	if d := time.Since(start); d > 3*time.Second {
 		t.Errorf("took %v", d)
 	}
 }
