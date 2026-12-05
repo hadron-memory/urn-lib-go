@@ -69,7 +69,7 @@ func (e *NotQualifiedError) Error() string {
 	if e.ParseCause != nil && e.ParseCause.Reason == ReasonFederationNotSupported {
 		return fmt.Sprintf("URN %q names another server at %q: the <urn>@<instance> form is reserved for federation, which this server does not support yet", e.OffendingValue, e.ParseCause.OffendingSegment)
 	}
-	fixHint := `Use the canonical form "hrn:<type>:<org>:<memory>[:<loc>]" — org and memory slugs are mandatory at the API boundary.` + v1StillAccepted
+	fixHint := `Use the canonical form "hrn:<type>:<root>[:<segment>...]", for example "hrn:mem:acme.com:mmdata" — the owner root is mandatory at the API boundary.` + v1StillAccepted
 	if e.ExpectedType != "" {
 		fixHint = fmt.Sprintf("Expected a %s URN with at least %s.", e.ExpectedType, minSegmentsHint[e.ExpectedType])
 		if e.ExpectedType != "org" && e.ExpectedType != "user" {

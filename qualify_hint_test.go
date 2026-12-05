@@ -23,7 +23,7 @@ var hintCases = []struct{ kind, input, message string }{
 	{"secret", "stripe-key", `URN "stripe-key" is not fully qualified. Expected a secret URN with at least 2 hierarchy segments (owner root:name, e.g., "hrn:secret:acme.com:stripe-key"); an App secret is spelled hrn:secret:<root>:app:<app-slug>:<name>.` + v1Note},
 }
 
-const hintFallback = `URN "x" is not fully qualified. Use the canonical form "hrn:<type>:<org>:<memory>[:<loc>]" — org and memory slugs are mandatory at the API boundary.` + v1Note
+const hintFallback = `URN "x" is not fully qualified. Use the canonical form "hrn:<type>:<root>[:<segment>...]", for example "hrn:mem:acme.com:mmdata" — the owner root is mandatory at the API boundary.` + v1Note
 
 func TestNotQualifiedHintTextPerKind(t *testing.T) {
 	for _, c := range hintCases {
