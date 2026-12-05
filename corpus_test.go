@@ -152,15 +152,15 @@ func TestCorpus(t *testing.T) {
 					t.Fatalf("expected NotQualifiedError, got err=%v", err)
 				}
 				// parseCause: the parse error the qualification error carries,
-				// reached through it with errors.As (corpus v28, #16).
-				if c.ParseCause != "" {
-					var cause *ParseError
-					if !errors.As(error(qe), &cause) {
-						t.Fatalf("expected a ParseError cause (%s) on the NotQualifiedError, got none: %v", c.ParseCause, qe)
-					}
-					if string(cause.Reason) != c.ParseCause {
-						t.Fatalf("expected parseCause reason %q, got %q", c.ParseCause, cause.Reason)
-					}
+				// reached through it with errors.As (corpus v28, #16). Not stated:
+				// there is no cause (corpus v29, #37).
+				var cause *ParseError
+				got := ""
+				if errors.As(err, &cause) {
+					got = string(cause.Reason)
+				}
+				if got != c.ParseCause {
+					t.Fatalf("expected parseCause reason %q, got %q", c.ParseCause, got)
 				}
 				return
 			}

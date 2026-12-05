@@ -34,7 +34,10 @@ func TestAppSecretRoundTrip(t *testing.T) {
 		}
 	}
 	// The flat builder round-trips as the root kind, never the App kind.
-	u, _ := ComposeSecretUrnV2("acme.com", "app")
+	u, err := ComposeSecretUrnV2("acme.com", "app")
+	if err != nil {
+		t.Fatalf("compose flat secret: %v", err)
+	}
 	p, err := ParseSecretUrnV2(u)
 	if err != nil || p.OwnerKind != SecretOwnerRoot || p.Name != "app" || p.AppSlug != "" {
 		t.Errorf("flat round trip %s: %+v %v", u, p, err)
