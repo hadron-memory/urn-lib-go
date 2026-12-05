@@ -153,14 +153,16 @@ func TestCorpus(t *testing.T) {
 				}
 				// parseCause: the parse error the qualification error carries,
 				// reached through it with errors.As (corpus v28, #16). Not stated:
-				// there is no cause (corpus v29, #37).
+				// there is no cause (corpus v29, #37). Search from qe, not err, so
+				// a sibling ParseError in a joined error is not taken for it.
 				var cause *ParseError
-				got := ""
-				if errors.As(err, &cause) {
-					got = string(cause.Reason)
-				}
-				if got != c.ParseCause {
-					t.Fatalf("expected parseCause reason %q, got %q", c.ParseCause, got)
+				found := errors.As(qe, &cause)
+				if c.ParseCause == "" {
+					if found {
+						t.Fatalf("expected no parseCause, got reason %q", cause.Reason)
+					}
+				} else if !found || string(cause.Reason) != c.ParseCause {
+					t.Fatalf("expected parseCause reason %q, got %v", c.ParseCause, cause)
 				}
 				return
 			}

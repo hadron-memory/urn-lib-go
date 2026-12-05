@@ -32,12 +32,12 @@ var instanceRe = regexp.MustCompile(`^` + instanceLabel + `(?:\.` + instanceLabe
 // cause, or nil when the input is broken for another reason (its original error then
 // stands): the suffix is not a hostname, or the text before it is not a URN
 // parse accepts. An error from parse that is not a *ParseError is not a refusal:
-// it is returned as defect.
+// it is propagated unchanged as parseErr.
 //
 // Only ever called on an input parse has already refused, so no accepted input
 // changes; the core is strictly shorter than input, so a parse that calls back
 // into this check terminates.
-func federationSuffixCause(input string, parse func(string) error) (cause *ParseError, defect error) {
+func federationSuffixCause(input string, parse func(string) error) (cause *ParseError, parseErr error) {
 	at := strings.LastIndexByte(input, '@')
 	if at <= 0 {
 		return nil, nil
