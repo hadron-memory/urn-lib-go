@@ -34,8 +34,8 @@ var instanceRe = regexp.MustCompile(`^` + instanceLabel + `(?:\.` + instanceLabe
 // parse accepts. An error from parse that is not a *ParseError is not a refusal:
 // it is propagated unchanged as parseErr.
 //
-// The parsers call this only on an input they have already refused; the boundary
-// gate also calls it on one its shape check would accept (#41). The core is strictly shorter than input, so a parse that calls back
+// Only ever called on an input parse has already refused, so no accepted input
+// changes; the core is strictly shorter than input, so a parse that calls back
 // into this check terminates.
 func federationSuffixCause(input string, parse func(string) error) (cause *ParseError, parseErr error) {
 	at := strings.LastIndexByte(input, '@')
