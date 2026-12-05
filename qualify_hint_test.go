@@ -39,9 +39,6 @@ func TestNotQualifiedHintTextPerKind(t *testing.T) {
 			if got := nq.Error(); got != c.message {
 				t.Fatalf("message\n got: %s\nwant: %s", got, c.message)
 			}
-			if strings.Contains(nq.Error(), "::") {
-				t.Fatalf("message still carries a double-colon hint: %s", nq.Error())
-			}
 		})
 	}
 }
@@ -50,9 +47,6 @@ func TestNotQualifiedHintFallback(t *testing.T) {
 	e := &NotQualifiedError{OffendingValue: "x"}
 	if e.Error() != hintFallback {
 		t.Fatalf("fallback\n got: %s\nwant: %s", e.Error(), hintFallback)
-	}
-	if strings.Contains(e.Error(), "::") {
-		t.Fatal("fallback still carries a double-colon hint")
 	}
 }
 
@@ -81,6 +75,45 @@ func TestNotQualifiedHintNodeEdgeCarryTypedPrefix(t *testing.T) {
 		}
 		if c.kind == "edge" && !strings.Contains(AssertFullyQualifiedUrn(c.input, c.kind).Error(), `"hrn:edge:acme.com:mmdata:`) {
 			t.Fatal("edge example lost its prefix")
+		}
+	}
+}
+
+// The examples the hints advertise are what the gate accepts: every v2 example, the App-secret spelling, and the v1
+// form of each kind that says v1 is still accepted. A hint that taught a refused form would be worse than the old one.
+func TestNotQualifiedHintAdvertisedFormsAreAccepted(t *testing.T) {
+	v2 := []struct{ kind, urn string }{
+		{"org", "acme.com"},
+		{"memory", "hrn:mem:acme.com:mmdata"},
+		{"agent", "hrn:agent:acme.com:coding-agent"},
+		{"app", "hrn:app:acme.com:dev-app"},
+		{"node", "hrn:node:acme.com:mmdata:review:sort-imports"},
+		{"edge", "hrn:edge:acme.com:mmdata:intro:next"},
+		{"user", "holger"},
+		{"secret", "hrn:secret:acme.com:stripe-key"},
+		{"secret", "hrn:secret:acme.com:app:dev-app:stripe-key"},
+	}
+	for _, c := range v2 {
+		if err := AssertFullyQualifiedUrn(c.urn, c.kind); err != nil {
+			t.Errorf("advertised v2 %s example %q refused: %v", c.kind, c.urn, err)
+		}
+		if strings.HasPrefix(c.urn, "hrn:") {
+			if _, err := ParseUrn(c.urn); err != nil {
+				t.Errorf("advertised v2 %s example %q does not parse: %v", c.kind, c.urn, err)
+			}
+		}
+	}
+	v1 := []struct{ kind, urn string }{
+		{"memory", "acme.com::mmdata"},
+		{"agent", "acme.com::coding-agent"},
+		{"app", "acme.com::dev-app"},
+		{"node", "acme.com::mmdata::review:sort-imports"},
+		{"edge", "acme.com::mmdata::intro:next"},
+		{"secret", "acme.com::stripe-key"},
+	}
+	for _, c := range v1 {
+		if err := AssertFullyQualifiedUrn(c.urn, c.kind); err != nil {
+			t.Errorf("v1 %s form %q refused although the hint says it is accepted: %v", c.kind, c.urn, err)
 		}
 	}
 }
