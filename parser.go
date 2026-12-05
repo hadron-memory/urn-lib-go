@@ -331,8 +331,10 @@ func ParseUrn(input string) (ParsedURN, error) {
 		}
 		// Before the fragment check: in `<urn>#data@<instance>` the fragment is
 		// part of the URN, and the suffix is what is wrong with it (#16).
+		// The text before the `@` is judged without federation detection: one
+		// suffix is all the grammar allows.
 		fed, defect := federationSuffixCause(input, func(core string) error {
-			_, err := ParseUrn(core)
+			_, err := parseUrnNoFederation(core)
 			return err
 		})
 		if defect != nil {
@@ -343,6 +345,19 @@ func ParseUrn(input string) (ParsedURN, error) {
 		}
 		if fragErr := fragmentOnlyFailure(input); fragErr != nil {
 			return ParsedURN{}, fragErr
+		}
+		return ParsedURN{}, err
+	}
+	return parsed, nil
+}
+
+// parseUrnNoFederation is what ParseUrn accepts, with neither the federation
+// nor the fragment diagnosis around it.
+func parseUrnNoFederation(input string) (ParsedURN, error) {
+	parsed, err := parseUrnV1(input)
+	if err != nil {
+		if v2, ok := tryParseFlatV2(input); ok {
+			return v2, nil
 		}
 		return ParsedURN{}, err
 	}

@@ -35,8 +35,7 @@ var instanceRe = regexp.MustCompile(`^` + instanceLabel + `(?:\.` + instanceLabe
 // it is propagated unchanged as parseErr.
 //
 // Only ever called on an input parse has already refused, so no accepted input
-// changes; the core is strictly shorter than input, so a parse that calls back
-// into this check terminates.
+// changes. parse must not call back into this check.
 func federationSuffixCause(input string, parse func(string) error) (cause *ParseError, parseErr error) {
 	at := strings.LastIndexByte(input, '@')
 	if at <= 0 {

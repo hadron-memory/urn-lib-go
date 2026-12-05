@@ -188,8 +188,9 @@ whose `ParseCause` is the federation refusal; `Unwrap` exposes it, so
 input (no `hrn:` prefix) is judged as the expected type. The gate also
 refuses, with the same cause, when it would itself accept the text before the
 last `@` for the expected type and the suffix is a dotted hostname, even where
-`ParseUrn` refuses that text (for example `@holger:notes@other.example`). A
-suffix that is not a hostname keeps the answer it had before:
+`ParseUrn` refuses that text (for example `@holger:notes@other.example`). The
+grammar allows one suffix: an input with stacked suffixes is refused with no
+`ParseCause`. A suffix that is not a hostname keeps the answer it had before:
 
 ```go
 err := urn.AssertFullyQualifiedUrn("hrn:node:acme.com:mem:loc@other.example", "node")

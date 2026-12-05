@@ -116,41 +116,40 @@ func parserFederationCause(input, expectedType string) (*ParseError, error) {
 	return &ParseError{Input: input, Reason: pe.Reason, OffendingSegment: pe.OffendingSegment}, nil
 }
 
-// suffixFederationCause refuses `<urn>@<instance>` by the gate's own acceptance
-// of the text before the last `@` (#41, the Go twin of urn-lib-js#60): ParseUrn
-// refuses some spellings the gate accepts, so its verdict alone let them pass as
-// local. With stacked suffixes that text is judged the same way, so the answer is
-// built up from the innermost one. Done in one pass, never by re-entering the
-// gate: the input is caller-controlled.
-func suffixFederationCause(input, expectedType string) *ParseError {
-	end, first, last, count := len(input), -1, -1, 0
-	for {
-		at := strings.LastIndexByte(input[:end], '@')
-		if at <= 0 || !instanceRe.MatchString(input[at+1:end]) {
-			break
-		}
-		if count == 0 {
-			last = at
-		}
-		first, end = end, at
-		count++
+// An `@` straight after the type word is the `@<handle>` owner sigil, not a
+// suffix (nor is a leading one).
+var beforeSigilRe = regexp.MustCompile(`^(?:hrn|urn):[a-z][a-z0-9-]*:$`)
+
+// suffixStart is the index of the `@` of a trailing `@<instance>` suffix, or -1.
+func suffixStart(input string) int {
+	at := strings.LastIndexByte(input, '@')
+	if at <= 0 || !instanceRe.MatchString(input[at+1:]) || beforeSigilRe.MatchString(input[:at]) {
+		return -1
 	}
-	if count == 0 {
+	return at
+}
+
+// suffixFederationRefusal refuses `<urn>@<instance>` by the gate's own
+// acceptance of the text before the last `@` (#41): ParseUrn refuses some
+// spellings the gate accepts, so its verdict alone let them pass as local. The
+// grammar allows one suffix, so a text that itself ends in one is refused
+// outright, with no federation cause. It returns nil when the shape rules are
+// left to answer.
+func suffixFederationRefusal(input, expectedType string) *NotQualifiedError {
+	at := suffixStart(input)
+	if at == -1 {
 		return nil
 	}
-	// accepted is the gate's answer for the text with no suffix, then with one,
-	// two, ... A suffix adds no `:`, so every suffixed text has the shape of the first.
-	accepted := assertQualifiedShape(input[:end], expectedType) == nil
-	if count > 1 {
-		suffixedShape := assertQualifiedShape(input[:first], expectedType) == nil
-		for i := 1; i < count; i++ {
-			accepted = suffixedShape && !accepted
-		}
+	refusal := &NotQualifiedError{OffendingValue: input, ExpectedType: expectedType}
+	core := input[:at]
+	if suffixStart(core) != -1 {
+		return refusal
 	}
-	if !accepted {
+	if assertQualifiedShape(core, expectedType) != nil {
 		return nil
 	}
-	return &ParseError{Input: input, Reason: ReasonFederationNotSupported, OffendingSegment: input[last:]}
+	refusal.ParseCause = &ParseError{Input: input, Reason: ReasonFederationNotSupported, OffendingSegment: input[at:]}
+	return refusal
 }
 
 var qualPrefixRe = regexp.MustCompile(`^(?:hrn|urn):([a-z][a-z0-9-]*):(.+)$`)
@@ -168,11 +167,11 @@ func AssertFullyQualifiedUrn(input, expectedType string) error {
 	if err != nil {
 		return err
 	}
-	if cause == nil {
-		cause = suffixFederationCause(input, expectedType)
-	}
 	if cause != nil {
 		return &NotQualifiedError{OffendingValue: input, ExpectedType: expectedType, ParseCause: cause}
+	}
+	if refusal := suffixFederationRefusal(input, expectedType); refusal != nil {
+		return refusal
 	}
 	return assertQualifiedShape(input, expectedType)
 }
