@@ -40,10 +40,8 @@ func rewriteSecretUserRoot(segments []string) []string {
 // REFUSED (cor:urn:010:01 r81 Legacy): it is never normalized into the App shape
 // hrn:secret:<root>:app:<app-slug>:<name>, which only the flat v2 grammar spells.
 func validateSecretSegments(input string, segments []string) error {
-	if len(segments) > 3 {
-		return &ParseError{Input: input, Reason: ReasonInvalidSegmentShape, OffendingSegment: segments[3]}
-	}
-	if len(segments) == 3 {
+	// One offending segment for one reason: the first part after the root.
+	if len(segments) > 2 {
 		return &ParseError{Input: input, Reason: ReasonInvalidSegmentShape, OffendingSegment: segments[1]}
 	}
 	return nil
@@ -333,11 +331,15 @@ func ParseUrn(input string) (ParsedURN, error) {
 		}
 		// Before the fragment check: in `<urn>#data@<instance>` the fragment is
 		// part of the URN, and the suffix is what is wrong with it (#16).
-		if fedErr := federationSuffixFailure(input, func(core string) error {
+		fed, defect := federationSuffixCause(input, func(core string) error {
 			_, err := ParseUrn(core)
 			return err
-		}); fedErr != nil {
-			return ParsedURN{}, fedErr
+		})
+		if defect != nil {
+			return ParsedURN{}, defect
+		}
+		if fed != nil {
+			return ParsedURN{}, fed
 		}
 		if fragErr := fragmentOnlyFailure(input); fragErr != nil {
 			return ParsedURN{}, fragErr

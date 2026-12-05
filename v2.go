@@ -158,11 +158,15 @@ func ParseUrnV2(input string) (ParsedURNV2, error) {
 	if err != nil {
 		// A complete flat-v2 URN followed by `@<instance>` gets the typed
 		// federation refusal instead of the charset error its `@` would raise.
-		if fedErr := federationSuffixFailure(input, func(core string) error {
+		fed, defect := federationSuffixCause(input, func(core string) error {
 			_, err := parseUrnV2Strict(core)
 			return err
-		}); fedErr != nil {
-			return ParsedURNV2{}, fedErr
+		})
+		if defect != nil {
+			return ParsedURNV2{}, defect
+		}
+		if fed != nil {
+			return ParsedURNV2{}, fed
 		}
 		return ParsedURNV2{}, err
 	}
@@ -288,14 +292,16 @@ type ParsedSecretURNV2 struct {
 }
 
 // ParseSecretUrnV2 parses a hrn:secret URN (either shape) and reports which
-// shape it is. Anything ParseUrnV2 refuses is refused, as is any other type.
+// shape it is. Anything ParseUrnV2 refuses is refused; a well-formed URN of
+// another type is refused as ReasonWrongType.
 func ParseSecretUrnV2(input string) (ParsedSecretURNV2, error) {
 	p, err := ParseUrnV2(input)
 	if err != nil {
 		return ParsedSecretURNV2{}, err
 	}
-	if p.Type != "secret" || p.Fragment != "" {
-		return ParsedSecretURNV2{}, &ParseError{Input: input, Reason: ReasonInvalidSegmentShape}
+	// No fragment check: ParseUrnV2 already refuses a fragment on a secret.
+	if p.Type != "secret" {
+		return ParsedSecretURNV2{}, &ParseError{Input: input, Reason: ReasonWrongType}
 	}
 	if len(p.Segments) == 3 {
 		return ParsedSecretURNV2{Scheme: "hrn", Type: "secret", Root: p.Root, OwnerKind: SecretOwnerApp, AppSlug: p.Segments[1], Name: p.Segments[2]}, nil
@@ -333,7 +339,9 @@ func ComposeGrantUrnV2(root, app, grantID string) (string, error) {
 // leaf is the key's id, never its label, preview or hash; the URN is computed,
 // not stored. The id follows the ordinary atom rules only — the server's Prisma
 // default is a cuid and its client extension mints its own ids, so more than
-// one shape exists and no id format is matched here.
+// one shape exists and no id format is matched here. Renaming the App
+// re-addresses every key (old spellings keep resolving through the rename
+// alias, cor:urn:030:01), so persist the key id, not the URN string.
 func ComposeAppKeyUrnV2(root, app, keyID string) (string, error) {
 	return ComposeUrnV2("appkey", root, app, keyID)
 }
