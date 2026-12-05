@@ -185,9 +185,11 @@ The boundary gate refuses the same inputs. `AssertFullyQualifiedUrn`, and
 `SplitNodeUrn` / `SplitEdgeUrn` (which call it), return a `*NotQualifiedError`
 whose `ParseCause` is the federation refusal; `Unwrap` exposes it, so
 `errors.As` reaches the `*ParseError` through the qualification error. A bare
-input (no `hrn:` prefix) is judged as the expected type. Only `ParseUrn`'s own
-federation verdict counts there, so every other input keeps the qualification
-answer it had before:
+input (no `hrn:` prefix) is judged as the expected type. The gate also
+refuses, with the same cause, when it would itself accept the text before the
+last `@` for the expected type and the suffix is a dotted hostname, even where
+`ParseUrn` refuses that text (for example `@holger:notes@other.example`). A
+suffix that is not a hostname keeps the answer it had before:
 
 ```go
 err := urn.AssertFullyQualifiedUrn("hrn:node:acme.com:mem:loc@other.example", "node")
