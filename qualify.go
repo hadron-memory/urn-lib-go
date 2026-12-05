@@ -80,16 +80,14 @@ func (e *NotQualifiedError) Error() string {
 	return fmt.Sprintf("URN %q is not fully qualified. %s", e.OffendingValue, fixHint)
 }
 
-// federationCauseForGate returns the ReasonFederationNotSupported refusal ParseUrn
+// parserFederationCause returns the ReasonFederationNotSupported refusal ParseUrn
 // gives input, or nil (and any error from ParseUrn that is not a *ParseError,
-// which is a defect). Only ParseUrn's own verdict counts, so an input ParseUrn
-// accepts, or refuses for any other reason, keeps exactly the qualification
-// answer it had before. A bare input (no hrn:/urn: prefix, which this gate
+// which is a defect). A bare input (no hrn:/urn: prefix, which this gate
 // accepts) is judged as the expected type: `<root>::<mem>::<loc>@other.example`
 // for a node is `hrn:node:<root>::<mem>::<loc>@other.example`.
 // A flat bare memory takes the v2 type word `mem`, the only one ParseUrn reads
 // flat (#37).
-func federationCauseForGate(input, expectedType string) (*ParseError, error) {
+func parserFederationCause(input, expectedType string) (*ParseError, error) {
 	if !strings.Contains(input, "@") {
 		return nil, nil
 	}
@@ -118,6 +116,21 @@ func federationCauseForGate(input, expectedType string) (*ParseError, error) {
 	return &ParseError{Input: input, Reason: pe.Reason, OffendingSegment: pe.OffendingSegment}, nil
 }
 
+// shapeFederationCause judges the text before the last `@` by the gate's own
+// acceptance (#41, the Go twin of urn-lib-js#60). ParseUrn refuses some
+// spellings the gate accepts (a two-atom hrn:memory:, a bare @<handle> owner), so
+// its verdict alone let `<urn>@<instance>` pass as local.
+func shapeFederationCause(input, expectedType string) (*ParseError, error) {
+	return federationSuffixCause(input, func(core string) error {
+		err := AssertFullyQualifiedUrn(core, expectedType)
+		var nq *NotQualifiedError
+		if errors.As(err, &nq) {
+			return &ParseError{Input: core, Reason: ReasonMalformedGrammar}
+		}
+		return err
+	})
+}
+
 var qualPrefixRe = regexp.MustCompile(`^(?:hrn|urn):([a-z][a-z0-9-]*):(.+)$`)
 var qualPrefixStripRe = regexp.MustCompile(`^(?:hrn|urn):[a-z][a-z0-9-]*:(.+)$`)
 var tripleColonRe = regexp.MustCompile(`:{3,}`)
@@ -129,7 +142,10 @@ func AssertFullyQualifiedUrn(input, expectedType string) error {
 	// charset, so on its own it would pass a federated URN as local (and the
 	// decomposers would report `loc@other.example` as the loc). Refuse it here,
 	// with the federation refusal as ParseCause, before any shape rule.
-	cause, err := federationCauseForGate(input, expectedType)
+	cause, err := parserFederationCause(input, expectedType)
+	if err == nil && cause == nil {
+		cause, err = shapeFederationCause(input, expectedType)
+	}
 	if err != nil {
 		return err
 	}
