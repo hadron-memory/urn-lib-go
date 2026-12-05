@@ -18,16 +18,21 @@ var minHierarchySegments = map[string]int{
 	"secret": 2,
 }
 
+// Hints name the v2 grammar the platform emits (cor:urn:010:01); a node or edge example keeps its typed prefix because a
+// bare v2 node URN is ambiguous. org and user have no hierarchy and carry no v1 note. urn-lib-js carries the same text.
 var minSegmentsHint = map[string]string{
 	"org":    `1 hierarchy segment (e.g., "acme.com")`,
-	"memory": `2 hierarchy segments (org::memory, e.g., "acme.com::mmdata")`,
-	"agent":  `2 hierarchy segments (org::agent-slug, e.g., "acme.com::coding-agent")`,
-	"app":    `2 hierarchy segments (org::app-slug, e.g., "acme.com::dev-app")`,
-	"node":   `3 hierarchy segments (org::memory::loc, e.g., "acme.com::mmdata::review:sort-imports")`,
-	"edge":   `3 hierarchy segments (org::memory::loc, e.g., "acme.com::mmdata::intro:next")`,
+	"memory": `2 hierarchy segments (org:memory, e.g., "hrn:mem:acme.com:mmdata")`,
+	"agent":  `2 hierarchy segments (org:agent-slug, e.g., "hrn:agent:acme.com:coding-agent")`,
+	"app":    `2 hierarchy segments (org:app-slug, e.g., "hrn:app:acme.com:dev-app")`,
+	"node":   `3 hierarchy segments (org:memory:loc, e.g., "hrn:node:acme.com:mmdata:review:sort-imports")`,
+	"edge":   `3 hierarchy segments (org:memory:loc, e.g., "hrn:edge:acme.com:mmdata:intro:next")`,
 	"user":   `1 hierarchy segment (the handle, e.g., "holger")`,
-	"secret": `2 hierarchy segments (owner root :: name, e.g., "acme.com::stripe-key"); an App secret is spelled hrn:secret:<root>:app:<app-slug>:<name>`,
+	"secret": `2 hierarchy segments (owner root:name, e.g., "hrn:secret:acme.com:stripe-key"); an App secret is spelled hrn:secret:<root>:app:<app-slug>:<name>`,
 }
+
+// v1StillAccepted is said after every hint that is not for org or user, so the v2 example does not read as a refusal of v1 input.
+const v1StillAccepted = " The v1 double-colon form is still accepted on input."
 
 var nodeRoleAliases = map[string]bool{
 	"abstract": true, "partial": true, "parent": true, "plan": true, "prompt": true,
@@ -65,9 +70,12 @@ func (e *NotQualifiedError) Error() string {
 	if e.ParseCause != nil && e.ParseCause.Reason == ReasonFederationNotSupported {
 		return fmt.Sprintf("URN %q is not fully qualified: %s", e.OffendingValue, e.ParseCause.Error())
 	}
-	fixHint := `Use the canonical form "<org>::<memory>[::path]" — org and memory slugs are mandatory at the API boundary.`
+	fixHint := `Use the canonical form "hrn:<type>:<root>[:<segment>...]", for example "hrn:mem:acme.com:mmdata" — the owner root is mandatory at the API boundary.` + v1StillAccepted
 	if e.ExpectedType != "" {
 		fixHint = fmt.Sprintf("Expected a %s URN with at least %s.", e.ExpectedType, minSegmentsHint[e.ExpectedType])
+		if e.ExpectedType != "org" && e.ExpectedType != "user" {
+			fixHint += v1StillAccepted
+		}
 	}
 	return fmt.Sprintf("URN %q is not fully qualified. %s", e.OffendingValue, fixHint)
 }
