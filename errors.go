@@ -27,6 +27,9 @@ const (
 	ReasonRootIDShaped         Reason = "root-id-shaped"
 	ReasonHandleHasDot         Reason = "handle-has-dot"
 	ReasonEmptyDerivedSlug     Reason = "empty-derived-slug"
+	// ReasonWrongType — a typed parser was given a well-formed URN of another
+	// type (urn-lib-go#27).
+	ReasonWrongType Reason = "wrong-type"
 	// ReasonFederationNotSupported — a complete URN followed by `@<instance>`:
 	// federation is reserved, not built (urn-lib-go#16, urn-lib-js#27). The
 	// OffendingSegment is the `@<instance>` suffix.

@@ -102,7 +102,8 @@ ordinary atom charset and length rules (at most 64 characters) — the server's
 Prisma default is a cuid and its client extension mints its own ids, so more
 than one shape exists and no id format is matched. The leaf is never the key's
 label, preview or hash; the URN is computed, not stored, so renaming the App
-re-addresses every key. The word `appkey` was already in the v2 type list
+re-addresses every key (old spellings keep resolving through the App's rename
+alias, `cor:urn:030:01`), so persist the **key id**, not the URN string. The word `appkey` was already in the v2 type list
 before this release (reserved), so what this change adds is the arity rule,
 the typed composer and the display badge. Current behavior: the v1 `ParseUrn`
 registry does not include `appkey`, so it returns `unknown-type`.
@@ -128,7 +129,8 @@ parts, and any other longer form, are `invalid-segment-shape`; slug and name fol
 the ordinary atom rules; a reserved root (`server`, `platform`, any case) never takes
 the App shape. Build with `ComposeSecretUrnV2` / `ComposeAppSecretUrnV2`; tell the
 shapes apart with `ParseSecretUrnV2` (`OwnerKind` `app` with `AppSlug`, or `root`)
-instead of re-deriving the arity. The superseded v1 `::` App/memory spelling
+instead of re-deriving the arity. `ParseSecretUrnV2` refuses a well-formed URN of
+another type as `wrong-type`. The superseded v1 `::` App/memory spelling
 (`hrn:secret:<root>::<app|memory>:<slug>::<name>`) is refused by `ParseUrn`, never
 normalized; the v1 spellings of the flat shape stay accepted.
 

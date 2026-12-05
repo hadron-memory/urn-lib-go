@@ -25,33 +25,33 @@ const instanceLabel = `[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`
 
 var instanceRe = regexp.MustCompile(`^` + instanceLabel + `(?:\.` + instanceLabel + `)+$`)
 
-// federationSuffixFailure decides whether a REJECTED input is a complete URN
+// federationSuffixCause decides whether a REJECTED input is a complete URN
 // plus an `@<instance>` suffix, judged by parse (the same entry point that
 // rejected it). The URN is the text before the LAST `@`, since a v1 URN may
-// itself carry an `@<handle>` owner sigil. It returns the federation refusal, or
-// nil when the input is broken for another reason (its original error then
+// itself carry an `@<handle>` owner sigil. It returns the federation refusal as
+// cause, or nil when the input is broken for another reason (its original error then
 // stands): the suffix is not a hostname, or the text before it is not a URN
-// parse accepts. An error from parse that is not a *ParseError is a defect, not
-// a refusal, and is returned as is.
+// parse accepts. An error from parse that is not a *ParseError is not a refusal:
+// it is propagated unchanged as parseErr.
 //
 // Only ever called on an input parse has already refused, so no accepted input
 // changes; the core is strictly shorter than input, so a parse that calls back
 // into this check terminates.
-func federationSuffixFailure(input string, parse func(string) error) error {
+func federationSuffixCause(input string, parse func(string) error) (cause *ParseError, parseErr error) {
 	at := strings.LastIndexByte(input, '@')
 	if at <= 0 {
-		return nil
+		return nil, nil
 	}
 	instance := input[at+1:]
 	if !instanceRe.MatchString(instance) {
-		return nil
+		return nil, nil
 	}
 	if err := parse(input[:at]); err != nil {
 		var pe *ParseError
 		if errors.As(err, &pe) {
-			return nil
+			return nil, nil
 		}
-		return err
+		return nil, err
 	}
-	return &ParseError{Input: input, Reason: ReasonFederationNotSupported, OffendingSegment: "@" + instance}
+	return &ParseError{Input: input, Reason: ReasonFederationNotSupported, OffendingSegment: "@" + instance}, nil
 }

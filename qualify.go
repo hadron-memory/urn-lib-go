@@ -65,9 +65,10 @@ func (e *NotQualifiedError) Unwrap() error {
 func (e *NotQualifiedError) Code() string { return "URN_NOT_QUALIFIED" }
 
 func (e *NotQualifiedError) Error() string {
-	// A federated `<urn>@<instance>` is not a qualification gap: say what it is.
+	// A federated `<urn>@<instance>` keeps the gate's framing and says what it
+	// is (urn-lib-js#53).
 	if e.ParseCause != nil && e.ParseCause.Reason == ReasonFederationNotSupported {
-		return fmt.Sprintf("URN %q names another server at %q: the <urn>@<instance> form is reserved for federation, which this server does not support yet", e.OffendingValue, e.ParseCause.OffendingSegment)
+		return fmt.Sprintf("URN %q is not fully qualified: %s", e.OffendingValue, e.ParseCause.Error())
 	}
 	fixHint := `Use the canonical form "hrn:<type>:<root>[:<segment>...]", for example "hrn:mem:acme.com:mmdata" — the owner root is mandatory at the API boundary.` + v1StillAccepted
 	if e.ExpectedType != "" {
@@ -79,20 +80,26 @@ func (e *NotQualifiedError) Error() string {
 	return fmt.Sprintf("URN %q is not fully qualified. %s", e.OffendingValue, fixHint)
 }
 
-// federationRefusal returns the ReasonFederationNotSupported refusal ParseUrn
+// federationCauseForGate returns the ReasonFederationNotSupported refusal ParseUrn
 // gives input, or nil (and any error from ParseUrn that is not a *ParseError,
 // which is a defect). Only ParseUrn's own verdict counts, so an input ParseUrn
 // accepts, or refuses for any other reason, keeps exactly the qualification
 // answer it had before. A bare input (no hrn:/urn: prefix, which this gate
 // accepts) is judged as the expected type: `<root>::<mem>::<loc>@other.example`
 // for a node is `hrn:node:<root>::<mem>::<loc>@other.example`.
-func federationRefusal(input, expectedType string) (*ParseError, error) {
+// A flat bare memory takes the v2 type word `mem`, the only one ParseUrn reads
+// flat (#37).
+func federationCauseForGate(input, expectedType string) (*ParseError, error) {
 	if !strings.Contains(input, "@") {
 		return nil, nil
 	}
 	candidate := input
 	if !HasSchemePrefix(input) {
-		candidate = CanonicalScheme + ":" + expectedType + ":" + input
+		typeWord := expectedType
+		if expectedType == "memory" && !strings.Contains(input, "::") {
+			typeWord = "mem"
+		}
+		candidate = CanonicalScheme + ":" + typeWord + ":" + input
 	}
 	_, err := ParseUrn(candidate)
 	if err == nil {
@@ -122,7 +129,7 @@ func AssertFullyQualifiedUrn(input, expectedType string) error {
 	// charset, so on its own it would pass a federated URN as local (and the
 	// decomposers would report `loc@other.example` as the loc). Refuse it here,
 	// with the federation refusal as ParseCause, before any shape rule.
-	cause, err := federationRefusal(input, expectedType)
+	cause, err := federationCauseForGate(input, expectedType)
 	if err != nil {
 		return err
 	}
