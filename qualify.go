@@ -80,16 +80,14 @@ func (e *NotQualifiedError) Error() string {
 	return fmt.Sprintf("URN %q is not fully qualified. %s", e.OffendingValue, fixHint)
 }
 
-// federationCauseForGate returns the ReasonFederationNotSupported refusal ParseUrn
+// parserFederationCause returns the ReasonFederationNotSupported refusal ParseUrn
 // gives input, or nil (and any error from ParseUrn that is not a *ParseError,
-// which is a defect). Only ParseUrn's own verdict counts, so an input ParseUrn
-// accepts, or refuses for any other reason, keeps exactly the qualification
-// answer it had before. A bare input (no hrn:/urn: prefix, which this gate
+// which is a defect). A bare input (no hrn:/urn: prefix, which this gate
 // accepts) is judged as the expected type: `<root>::<mem>::<loc>@other.example`
 // for a node is `hrn:node:<root>::<mem>::<loc>@other.example`.
 // A flat bare memory takes the v2 type word `mem`, the only one ParseUrn reads
 // flat (#37).
-func federationCauseForGate(input, expectedType string) (*ParseError, error) {
+func parserFederationCause(input, expectedType string) (*ParseError, error) {
 	if !strings.Contains(input, "@") {
 		return nil, nil
 	}
@@ -118,6 +116,43 @@ func federationCauseForGate(input, expectedType string) (*ParseError, error) {
 	return &ParseError{Input: input, Reason: pe.Reason, OffendingSegment: pe.OffendingSegment}, nil
 }
 
+// suffixFederationCause refuses `<urn>@<instance>` by the gate's own acceptance
+// of the text before the last `@` (#41, the Go twin of urn-lib-js#60): ParseUrn
+// refuses some spellings the gate accepts, so its verdict alone let them pass as
+// local. With stacked suffixes that text is judged the same way, so the answer is
+// built up from the innermost one. Done in one pass, never by re-entering the
+// gate: the input is caller-controlled.
+func suffixFederationCause(input, expectedType string) *ParseError {
+	end, first, last, count := len(input), -1, -1, 0
+	for {
+		at := strings.LastIndexByte(input[:end], '@')
+		if at <= 0 || !instanceRe.MatchString(input[at+1:end]) {
+			break
+		}
+		if count == 0 {
+			last = at
+		}
+		first, end = end, at
+		count++
+	}
+	if count == 0 {
+		return nil
+	}
+	// accepted is the gate's answer for the text with no suffix, then with one,
+	// two, ... A suffix adds no `:`, so every suffixed text has the shape of the first.
+	accepted := assertQualifiedShape(input[:end], expectedType) == nil
+	if count > 1 {
+		suffixedShape := assertQualifiedShape(input[:first], expectedType) == nil
+		for i := 1; i < count; i++ {
+			accepted = suffixedShape && !accepted
+		}
+	}
+	if !accepted {
+		return nil
+	}
+	return &ParseError{Input: input, Reason: ReasonFederationNotSupported, OffendingSegment: input[last:]}
+}
+
 var qualPrefixRe = regexp.MustCompile(`^(?:hrn|urn):([a-z][a-z0-9-]*):(.+)$`)
 var qualPrefixStripRe = regexp.MustCompile(`^(?:hrn|urn):[a-z][a-z0-9-]*:(.+)$`)
 var tripleColonRe = regexp.MustCompile(`:{3,}`)
@@ -129,14 +164,21 @@ func AssertFullyQualifiedUrn(input, expectedType string) error {
 	// charset, so on its own it would pass a federated URN as local (and the
 	// decomposers would report `loc@other.example` as the loc). Refuse it here,
 	// with the federation refusal as ParseCause, before any shape rule.
-	cause, err := federationCauseForGate(input, expectedType)
+	cause, err := parserFederationCause(input, expectedType)
 	if err != nil {
 		return err
+	}
+	if cause == nil {
+		cause = suffixFederationCause(input, expectedType)
 	}
 	if cause != nil {
 		return &NotQualifiedError{OffendingValue: input, ExpectedType: expectedType, ParseCause: cause}
 	}
+	return assertQualifiedShape(input, expectedType)
+}
 
+// assertQualifiedShape holds the shape rules alone, with no federation check.
+func assertQualifiedShape(input, expectedType string) error {
 	path := input
 	prefixType := ""
 	if m := qualPrefixRe.FindStringSubmatch(input); m != nil {
